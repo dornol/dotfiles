@@ -35,7 +35,7 @@ WSL 터미널에서 실행:
 powershell.exe -ExecutionPolicy Bypass -File "$(wslpath -w ~/dotfiles/install.ps1)"
 ```
 
-`.gitconfig`의 공통 설정과 `.claude/settings.json`, `.claude/hooks/notify.sh` 적용됨 (MCP 설정은 유지)
+`.gitconfig`의 공통 설정과 `.claude/settings.json`, `.claude/hooks/notify.sh`, `.claude/hooks/confirm-dangerous.py`, `.claude/CLAUDE.md` 적용됨 (MCP 설정은 유지)
 
 Git 설정은 `~/.gitconfig` 맨 앞에서 공통 설정을 include합니다. 뒤에 있는
 기존 머신별 설정과 `~/.gitconfig.local`로 공통 값을 덮어쓸 수 있습니다.

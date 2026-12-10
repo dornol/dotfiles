@@ -24,6 +24,35 @@ EOF
   esac
 done
 
+migrate_claude_settings() {
+  # 예전 버전의 "모든 Notification -> notify.sh" 항목은 병합으로 지워지지 않으므로 먼저 제거한다.
+  local target="$HOME/.claude/settings.json"
+  [ -f "$target" ] && [ ! -L "$target" ] || return 0
+  if command -v jq &>/dev/null; then
+    local tmp
+    tmp=$(mktemp)
+    jq 'if (.hooks.Notification | type) == "array" then
+          .hooks.Notification |= map(select(((.matcher // "") == "" and any(.hooks[]?; (.command // "") | test("notify\\.sh"))) | not))
+          | if .hooks.Notification == [] then del(.hooks.Notification) else . end
+        else . end' "$target" > "$tmp" && mv "$tmp" "$target"
+  elif command -v python3 &>/dev/null; then
+    TARGET_SETTINGS="$target" python3 <<'PY2'
+import json, os
+from pathlib import Path
+p = Path(os.environ["TARGET_SETTINGS"])
+d = json.loads(p.read_text())
+items = d.get("hooks", {}).get("Notification")
+if isinstance(items, list):
+    keep = [e for e in items if not (not e.get("matcher") and any("notify.sh" in (h.get("command") or "") for h in e.get("hooks", [])))]
+    if keep:
+        d["hooks"]["Notification"] = keep
+    else:
+        d["hooks"].pop("Notification")
+    p.write_text(json.dumps(d, indent=2, ensure_ascii=False) + "\n")
+PY2
+  fi
+}
+
 merge_claude_settings() {
   local source="$DOTFILES_DIR/.claude/settings.json"
   local target="$HOME/.claude/settings.json"
@@ -98,9 +127,10 @@ PY
 }
 
 install_claude_hook() {
-  local source="$DOTFILES_DIR/.claude/hooks/notify.sh"
+  local name="$1"
+  local source="$DOTFILES_DIR/.claude/hooks/$name"
   local target_dir="$HOME/.claude/hooks"
-  local target="$target_dir/notify.sh"
+  local target="$target_dir/$name"
   [ -f "$source" ] || return 0
   if [ -L "$HOME/.claude" ]; then
     local claude_real
@@ -126,11 +156,26 @@ install_claude_hook() {
       [ -L "$target" ] && return 0
       rm -f "$target"
     else
-      echo "기존 알림 hook을 보존하고 건너뜀: $target" >&2
+      echo "기존 hook을 보존하고 건너뜀: $target" >&2
       return 0
     fi
   fi
   ln -sf "$source" "$target"
+}
+
+install_claude_memory() {
+  local source="$DOTFILES_DIR/.claude/CLAUDE.md"
+  local target="$HOME/.claude/CLAUDE.md"
+  [ -f "$source" ] || return 0
+  mkdir -p "$HOME/.claude"
+  if [ -e "$target" ] || [ -L "$target" ]; then
+    if [ "$target" -ef "$source" ]; then
+      [ -L "$target" ] && return 0
+    fi
+    echo "기존 CLAUDE.md를 보존하고 건너뜀: $target" >&2
+    return 0
+  fi
+  ln -s "$source" "$target"
 }
 
 remove_claude_settings() {
@@ -415,6 +460,8 @@ if [ "$MODE" = "remove" ]; then
     remove_claude_settings
   fi
   remove_dotfiles_link "$HOME/.claude/hooks/notify.sh"
+  remove_dotfiles_link "$HOME/.claude/hooks/confirm-dangerous.py"
+  remove_dotfiles_link "$HOME/.claude/CLAUDE.md"
   remove_gitconfig_wrapper
   remove_source_block "$HOME/.zshrc"
   remove_source_block "$HOME/.zshenv"
@@ -428,8 +475,11 @@ fi
 run_stow --restow
 install_local_bin_scripts
 install_gitconfig_wrapper
+migrate_claude_settings
 merge_claude_settings
-install_claude_hook
+install_claude_hook notify.sh
+install_claude_hook confirm-dangerous.py
+install_claude_memory
 install_source_block "$HOME/.zshrc" "$DOTFILES_DIR/.config/zsh/dotfiles.zsh"
 install_source_block "$HOME/.zshenv" "$DOTFILES_DIR/.config/zsh/dotfiles.zshenv"
 install_source_block "$HOME/.zprofile" "$DOTFILES_DIR/.config/zsh/dotfiles.zprofile"

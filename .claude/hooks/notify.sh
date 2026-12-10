@@ -4,10 +4,10 @@ OS="$(uname -s)"
 
 # JSON 파싱
 if command -v jq &>/dev/null; then
-  MESSAGE=$(echo "$INPUT" | jq -r '.message // "Needs your attention"')
+  MESSAGE=$(echo "$INPUT" | jq -r '.message // (if .tool_name == "AskUserQuestion" then "선택 필요: " + (.tool_input.questions[0].question // "") else null end) // "Needs your attention"')
   PROJECT_DIR=$(echo "$INPUT" | jq -r '.cwd // ""')
 elif command -v python3 &>/dev/null; then
-  MESSAGE=$(echo "$INPUT" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('message','Needs your attention'))")
+  MESSAGE=$(echo "$INPUT" | python3 -c "import sys,json; d=json.load(sys.stdin); q=(d.get('tool_input') or {}).get('questions') or [{}]; print(d.get('message') or ('선택 필요: ' + (q[0].get('question') or '') if d.get('tool_name') == 'AskUserQuestion' else 'Needs your attention'))")
   PROJECT_DIR=$(echo "$INPUT" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('cwd',''))")
 else
   MESSAGE="Needs your attention"
@@ -54,7 +54,15 @@ APPLESCRIPT
     ;;
 esac
 
-# Slack 알림 (CLAUDE_SLACK_WEBHOOK_URL 환경변수 필요)
+# Slack 알림 (CLAUDE_SLACK_WEBHOOK_URL 또는 SLACK_WEBHOOK_URL 필요)
+# Claude Code를 터미널 밖(데스크톱 앱, IDE, daemon)에서 띄우면 ~/.zshrc.local이
+# 로드되지 않으므로, 변수가 없으면 그 파일의 export 줄에서 값만 읽는다.
+CLAUDE_SLACK_WEBHOOK_URL="${CLAUDE_SLACK_WEBHOOK_URL:-$SLACK_WEBHOOK_URL}"
+if [ -z "$CLAUDE_SLACK_WEBHOOK_URL" ] && [ -r "$HOME/.zshrc.local" ]; then
+  CLAUDE_SLACK_WEBHOOK_URL=$(sed -nE \
+    "s/^[[:space:]]*(export[[:space:]]+)?(CLAUDE_)?SLACK_WEBHOOK_URL=[\"']?([^\"'[:space:]]+)[\"']?.*/\3/p" \
+    "$HOME/.zshrc.local" | tail -n 1)
+fi
 if [ -n "$CLAUDE_SLACK_WEBHOOK_URL" ]; then
   SLACK_TEXT=":robot_face:  *${PROJECT_NAME}*
 ${MESSAGE}"
