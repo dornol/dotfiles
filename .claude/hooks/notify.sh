@@ -40,13 +40,13 @@ case "$OS" in
         \$textNodes.Item(1).AppendChild(\$template.CreateTextNode(\$env:CLAUDE_NOTIFY_MESSAGE)) > \$null
         \$toast = [Windows.UI.Notifications.ToastNotification]::new(\$template)
         [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('Claude Code').Show(\$toast)
-      " 2>/dev/null &
+      " >/dev/null 2>&1 &
     elif command -v notify-send &>/dev/null; then
-      notify-send "$TITLE" "$MESSAGE" &
+      notify-send "$TITLE" "$MESSAGE" >/dev/null 2>&1 &
     fi
     ;;
   Darwin)
-    osascript - "$TITLE" "$MESSAGE" <<'APPLESCRIPT' &
+    osascript - "$TITLE" "$MESSAGE" >/dev/null 2>&1 <<'APPLESCRIPT' &
 on run argv
   display notification (item 2 of argv) with title (item 1 of argv)
 end run
@@ -71,3 +71,7 @@ ${MESSAGE}"
     -H 'Content-Type: application/json' \
     -d "$PAYLOAD" > /dev/null 2>&1 &
 fi
+
+# 터미널 벨: hook 출력의 terminalSequence로 Claude Code가 터미널에 BEL을 보낸다.
+# (hook은 터미널이 없는 세션에서 실행되므로 /dev/tty에 직접 쓸 수 없다)
+printf '%s\n' '{"terminalSequence":"\u0007"}'
