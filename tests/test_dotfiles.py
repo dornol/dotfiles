@@ -15,7 +15,8 @@ class DotfilesTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.base = Path(self.temp.name)
+        # On macOS /var links to /private/var; use the real path so resolve() comparisons match.
+        self.base = Path(self.temp.name).resolve()
         # A copy isolates Stow and lockfile writes from the checkout.
         self.repo = self.base / 'repo with spaces'
         shutil.copytree(ROOT, self.repo, ignore=shutil.ignore_patterns('.git', '__pycache__'))
