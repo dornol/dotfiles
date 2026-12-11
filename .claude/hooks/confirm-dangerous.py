@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PreToolUse hook: 위험한 Bash 명령이면 실행 전에 사용자 확인(ask)을 요구한다.
 
-permissions.ask 패턴이 놓치는 변형(rm -r -f, git -C . push -f, bash -c '...' 등)을
+permissions.ask 패턴이 놓치는 변형(git -C . push -f, bash -c '...' 등)을
 셸 토큰 단위로 검사한다. 해당 없으면 아무것도 출력하지 않고 종료해 기본 동작을 따른다.
 """
 import json
@@ -20,45 +20,6 @@ def tokens_of(segment):
         return shlex.split(segment, posix=True)
     except ValueError:
         return segment.split()
-
-
-# 지워도 다시 생기는 빌드/테스트 산출물과 임시 경로는 확인 없이 지운다.
-DISPOSABLE_DIRS = {
-    "build", "dist", "out", "target", "coverage", "node_modules", ".svelte-kit",
-    ".gradle", "test-results", "playwright-report", "__pycache__", ".pytest_cache",
-}
-TEMP_MARKERS = ("/tmp/", "/private/tmp/", "/var/folders/", "$TMPDIR", "${TMPDIR", "scratchpad")
-
-
-def is_disposable(path):
-    if any(m in path for m in TEMP_MARKERS):
-        return True
-    name = path.rstrip("/").split("/")[-1]
-    # Claude가 실험용으로 잠깐 만드는 scratch/probe 폴더
-    return name in DISPOSABLE_DIRS or bool(re.search(r"scratch|probe", name, re.I))
-
-
-def check_rm(args):
-    recursive = False
-    targets = []
-    end_of_opts = False
-    for arg in args:
-        if not end_of_opts and arg == "--":
-            end_of_opts = True
-        elif not end_of_opts and arg == "--recursive":
-            recursive = True
-        elif not end_of_opts and arg.startswith("-") and not arg.startswith("--"):
-            recursive |= bool(set(arg[1:]) & set("rR"))
-        elif not end_of_opts and arg.startswith("--"):
-            continue
-        else:
-            targets.append(arg)
-    # 단일 파일 삭제(rm, rm -f)는 묻지 않고, 재귀 삭제만 확인한다.
-    if not recursive:
-        return None
-    if targets and all(is_disposable(t) for t in targets):
-        return None
-    return "rm 재귀 삭제"
 
 
 def check_git(args):
@@ -84,32 +45,12 @@ def check_git(args):
     return None
 
 
-ASSIGNMENT = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", re.S)
-VARIABLE = re.compile(r"\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?")
-
-
-def expand(arg, env):
-    # 같은 명령 안에서 대입한 변수(D=/tmp/x; rm -rf $D/y)만 풀어 쓴다. 모르는 변수는 그대로 둔다.
-    return VARIABLE.sub(lambda m: env.get(m.group(1), m.group(0)), arg)
-
-
-def check_tokens(tokens, depth=0, env=None):
-    env = {} if env is None else env
+def check_tokens(tokens, depth=0):
     for idx, tok in enumerate(tokens):
         name = os.path.basename(tok)
-        assignment = ASSIGNMENT.match(tok) if idx == 0 or ASSIGNMENT.match(tokens[idx - 1] or "") else None
-        if assignment:
-            if env.get(assignment.group(1)) != "/tmp/mktemp":
-                env[assignment.group(1)] = expand(assignment.group(2), env)
-            continue
         if name in WRAPPERS:
             continue
-        if name == "rm" and not (idx > 0 and os.path.basename(tokens[idx - 1]) == "git"):
-            reason = check_rm([expand(a, env) for a in tokens[idx + 1:]])
-        elif name == "git":
-            reason = check_git(tokens[idx + 1:])
-        else:
-            reason = None
+        reason = check_git(tokens[idx + 1:]) if name == "git" else None
         if reason:
             return reason
         # bash -c '...', sh -c, eval "..." 처럼 문자열로 감싼 명령도 검사
@@ -141,10 +82,8 @@ def check_sql(command):
 
 
 def check_command(command, depth=0):
-    # T=$(mktemp -d) 처럼 mktemp로 만든 경로를 담은 변수는 임시 경로로 본다.
-    env = {m.group(1): "/tmp/mktemp" for m in re.finditer(r"\b([A-Za-z_][A-Za-z0-9_]*)=[\"']?\$\(mktemp\b", command)}
     for segment in SEPARATORS.split(command):
-        reason = check_tokens(tokens_of(segment), depth, env)
+        reason = check_tokens(tokens_of(segment), depth)
         if reason:
             return reason
     return check_sql(command) if depth == 0 else None

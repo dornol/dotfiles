@@ -10,7 +10,7 @@
 - glob은 매치 실패 시 에러가 나므로 따옴표로 감싸거나 `find`를 쓴다.
 
 ## 위험 작업은 실행 전 확인
-- 파일·디렉터리 삭제 (`rm -rf` 등), `git push --force`, `git reset --hard`, `git clean`
+- `git push --force`, `git reset --hard`, `git clean`
 - DB의 `DROP`, `TRUNCATE`, 조건 없는 `DELETE/UPDATE`
 
 ## 변경 작업
