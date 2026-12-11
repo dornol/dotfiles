@@ -478,7 +478,6 @@ install_gitconfig_wrapper
 migrate_claude_settings
 merge_claude_settings
 install_claude_hook notify.sh
-install_claude_hook confirm-dangerous.py
 install_claude_memory
 install_source_block "$HOME/.zshrc" "$DOTFILES_DIR/.config/zsh/dotfiles.zsh"
 install_source_block "$HOME/.zshenv" "$DOTFILES_DIR/.config/zsh/dotfiles.zshenv"

@@ -9,10 +9,6 @@
 - 기본 셸은 zsh다. 명령은 zsh 기준으로 작성한다.
 - glob은 매치 실패 시 에러가 나므로 따옴표로 감싸거나 `find`를 쓴다.
 
-## 위험 작업은 실행 전 확인
-- `git push --force`, `git reset --hard`, `git clean`
-- DB의 `DROP`, `TRUNCATE`, 조건 없는 `DELETE/UPDATE`
-
 ## 변경 작업
 - 기능을 추가하거나 바꾸면 테스트도 함께 작성·수정하고, 관련 테스트를 직접 돌려 결과를 보고한다. 실패하면 원인까지 분석한다.
 - 동작이 바뀌면 README, docs/, CHANGELOG 등 관련 문서를 같이 갱신한다.
